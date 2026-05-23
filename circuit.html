@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>回路図 プログラム選択</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07090f;
+      --surface: #0d1117;
+      --surface2: #111827;
+      --border: #1e3a4a;
+      --cyan: #22d3ee;
+      --cyan-dim: #0e4f5e;
+      --cyan-glow: rgba(34, 211, 238, 0.4);
+      --green: #4ade80;
+      --muted: #4a6a7a;
+      --text: #cbd5e1;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Courier New', 'Consolas', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* grid bg */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(34,211,238,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34,211,238,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    header {
+      width: 100%;
+      max-width: 1200px;
+      padding: 2rem 2rem 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .title-tag {
+      font-size: 0.65rem;
+      color: var(--cyan);
+      letter-spacing: 0.25em;
+      opacity: 0.7;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      color: var(--cyan);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.4rem 1rem;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+      letter-spacing: 0.1em;
+      transition: all 0.2s;
+    }
+
+    .reset-btn:hover {
+      border-color: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    /* Main circuit area */
+    #circuit-wrap {
+      width: 100%;
+      max-width: 1200px;
+      padding: 2rem;
+      position: relative;
+    }
+
+    #svg-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #layers {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 0;
+      justify-content: space-between;
+      align-items: stretch;
+    }
+
+    .layer-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 0.5rem;
+    }
+
+    .layer-header {
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+
+    .layer-num {
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.2em;
+      margin-bottom: 0.15rem;
+    }
+
+    .layer-name {
+      font-size: 0.75rem;
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+    }
+
+    .nodes-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Node box */
+    .node {
+      position: relative;
+      width: 100%;
+      padding: 0.65rem 0.4rem;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      text-align: center;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.72rem;
+      color: var(--muted);
+      transition: border-color 0.2s, box-shadow 0.2s, color 0.2s, background 0.2s;
+      user-select: none;
+      line-height: 1.4;
+    }
+
+    /* corner brackets */
+    .node::before, .node::after {
+      content: '';
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-color: var(--border);
+      border-style: solid;
+      transition: border-color 0.2s;
+    }
+    .node::before {
+      top: -1px; left: -1px;
+      border-width: 1px 0 0 1px;
+    }
+    .node::after {
+      bottom: -1px; right: -1px;
+      border-width: 0 1px 1px 0;
+    }
+
+    .node.available {
+      cursor: pointer;
+      color: var(--text);
+      border-color: #2a4a5a;
+    }
+
+    .node.available:hover {
+      border-color: var(--cyan-dim);
+      color: var(--cyan);
+      background: #0d1e28;
+      box-shadow: 0 0 8px rgba(34,211,238,0.15);
+    }
+    .node.available:hover::before,
+    .node.available:hover::after {
+      border-color: var(--cyan-dim);
+    }
+
+    .node.selected {
+      border-color: var(--cyan);
+      background: #0a1e2a;
+      color: var(--cyan);
+      box-shadow: 0 0 14px var(--cyan-glow), inset 0 0 6px rgba(34,211,238,0.08);
+    }
+    .node.selected::before,
+    .node.selected::after {
+      border-color: var(--cyan);
+    }
+
+    /* LED dot */
+    .node.selected .led {
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan);
+    }
+
+    .node.locked {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+
+    .led {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--border);
+      margin-bottom: 3px;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .node-label {
+      display: block;
+      font-size: 0.68rem;
+    }
+
+    /* Connector dots at sides */
+    .node-port {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+    .node-port.left { left: -3px; }
+    .node-port.right { right: -3px; }
+    .node.selected .node-port { background: var(--cyan); }
+    .node.available .node-port { background: #2a4a5a; }
+
+    /* Progress bar */
+    #progress-bar {
+      width: 100%;
+      max-width: 1200px;
+      padding: 0 2rem;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .progress-step {
+      flex: 1;
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+      transition: background 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .progress-step.done {
+      background: var(--cyan-dim);
+    }
+    .progress-step.done::after {
+      content: '';
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      animation: sweep 1.5s ease-in-out forwards;
+    }
+
+    @keyframes sweep {
+      to { left: 100%; }
+    }
+
+    /* Result panel */
+    #result-panel {
+      width: 100%;
+      max-width: 1200px;
+      padding: 0 2rem 3rem;
+      margin-top: 0.5rem;
+    }
+
+    .result-box {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1rem 1.5rem;
+      background: var(--surface);
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .result-label {
+      font-size: 0.6rem;
+      color: var(--cyan);
+      letter-spacing: 0.2em;
+      opacity: 0.7;
+    }
+
+    .result-path {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .result-item {
+      padding: 0.2rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      transition: all 0.2s;
+    }
+
+    .result-item.filled {
+      border-color: var(--cyan-dim);
+      color: var(--cyan);
+    }
+
+    .result-arrow {
+      color: var(--border);
+      font-size: 0.75rem;
+    }
+
+    .result-complete {
+      color: var(--green);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      letter-spacing: 0.1em;
+    }
+
+    /* SVG line animation */
+    @keyframes dash-flow {
+      to { stroke-dashoffset: -20; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-block">
+      <div class="title-tag">// CIRCUIT SELECTOR v1.0</div>
+      <h1>プログラム選択</h1>
+    </div>
+    <button class="reset-btn" onclick="resetAll()">[ RESET ]</button>
+  </header>
+
+  <div id="progress-bar"></div>
+
+  <div id="circuit-wrap">
+    <svg id="svg-canvas"></svg>
+    <div id="layers"></div>
+  </div>
+
+  <div id="result-panel">
+    <div class="result-box">
+      <div class="result-label">OUTPUT PATH</div>
+      <div class="result-path" id="result-path"></div>
+      <div class="result-complete" id="result-complete"></div>
+    </div>
+  </div>
+
+  <script>
+    const LAYERS = [
+      {
+        name: "カテゴリ",
+        items: ["カテゴリ  A", "カテゴリ  B", "カテゴリ  C", "カテゴリ  D", "カテゴリ  E"]
+      },
+      {
+        name: "タイプ",
+        items: ["タイプ  1", "タイプ  2", "タイプ  3", "タイプ  4", "タイプ  5"]
+      },
+      {
+        name: "モード",
+        items: ["モード  α", "モード  β", "モード  γ", "モード  δ", "モード  ε"]
+      },
+      {
+        name: "オプション",
+        items: ["Option  I", "Option  II", "Option  III", "Option  IV", "Option  V"]
+      },
+      {
+        name: "プログラム",
+        items: ["Program  X", "Program  Y", "Program  Z", "Program  W", "Program  V"]
+      }
+    ];
+
+    const selections = new Array(LAYERS.length).fill(null);
+    // nodeEls[layerIdx][itemIdx] = DOM element
+    const nodeEls = [];
+
+    function build() {
+      const layersDiv = document.getElementById('layers');
+      const progressBar = document.getElementById('progress-bar');
+
+      LAYERS.forEach((layer, li) => {
+        // progress step
+        const step = document.createElement('div');
+        step.className = 'progress-step';
+        step.id = `step-${li}`;
+        progressBar.appendChild(step);
+
+        // layer column
+        const col = document.createElement('div');
+        col.className = 'layer-col';
+
+        const hdr = document.createElement('div');
+        hdr.className = 'layer-header';
+        hdr.innerHTML = `<div class="layer-num">L${li + 1}</div><div class="layer-name">${layer.name}</div>`;
+        col.appendChild(hdr);
+
+        const list = document.createElement('div');
+        list.className = 'nodes-list';
+
+        const nodes = [];
+        layer.items.forEach((item, ii) => {
+          const node = document.createElement('div');
+          node.className = 'node' + (li === 0 ? ' available' : ' locked');
+          node.innerHTML = `
+            <div class="node-port left"></div>
+            <div class="led"></div>
+            <span class="node-label">${item}</span>
+            <div class="node-port right"></div>
+          `;
+          node.addEventListener('click', () => onSelect(li, ii));
+          list.appendChild(node);
+          nodes.push(node);
+        });
+
+        nodeEls.push(nodes);
+        col.appendChild(list);
+        layersDiv.appendChild(col);
+      });
+
+      // initial result path
+      renderResult();
+    }
+
+    function onSelect(li, ii) {
+      const node = nodeEls[li][ii];
+      if (node.classList.contains('locked')) return;
+
+      if (selections[li] === ii) {
+        // deselect: clear this and all after
+        selections[li] = null;
+      } else {
+        selections[li] = ii;
+      }
+      // reset subsequent
+      for (let i = li + 1; i < LAYERS.length; i++) {
+        selections[i] = null;
+      }
+
+      updateUI();
+    }
+
+    function updateUI() {
+      LAYERS.forEach((_, li) => {
+        const prevSelected = li === 0 || selections[li - 1] !== null;
+        nodeEls[li].forEach((node, ii) => {
+          node.className = 'node';
+          if (selections[li] === ii) {
+            node.classList.add('selected');
+          } else if (prevSelected) {
+            node.classList.add('available');
+          } else {
+            node.classList.add('locked');
+          }
+        });
+
+        // progress step
+        const step = document.getElementById(`step-${li}`);
+        if (selections[li] !== null) {
+          step.className = 'progress-step done';
+          step.style.setProperty('--i', li);
+          // re-trigger animation
+          step.style.animation = 'none';
+          void step.offsetWidth;
+          step.style.animation = '';
+        } else {
+          step.className = 'progress-step';
+        }
+      });
+
+      drawLines();
+      renderResult();
+    }
+
+    function getCenter(el) {
+      const wrap = document.getElementById('circuit-wrap');
+      const wr = wrap.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+      return {
+        x: er.left - wr.left + er.width / 2,
+        y: er.top - wr.top + er.height / 2
+      };
+    }
+
+    function drawLines() {
+      const svg = document.getElementById('svg-canvas');
+      const wrap = document.getElementById('circuit-wrap');
+      svg.setAttribute('width', wrap.offsetWidth);
+      svg.setAttribute('height', wrap.offsetHeight);
+      svg.innerHTML = '';
+
+      // defs for glow filter
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.innerHTML = `
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      `;
+      svg.appendChild(defs);
+
+      for (let li = 0; li < LAYERS.length - 1; li++) {
+        const nextLi = li + 1;
+        nodeEls[li].forEach((fromEl, fi) => {
+          nodeEls[nextLi].forEach((toEl, ti) => {
+            const from = getCenter(fromEl);
+            const to = getCenter(toEl);
+            const mx = (from.x + to.x) / 2;
+
+            const fromSel = selections[li] === fi;
+            const toSel = selections[nextLi] === ti;
+
+            let stroke, width, opacity, dasharray, animated;
+
+            if (fromSel && toSel) {
+              // fully active path
+              stroke = '#22d3ee';
+              width = 1.5;
+              opacity = 1;
+              dasharray = '4 3';
+              animated = true;
+            } else if (fromSel) {
+              // from is selected, to is available
+              stroke = '#0e4a5a';
+              width = 1;
+              opacity = 0.6;
+              dasharray = null;
+              animated = false;
+            } else {
+              // inactive
+              stroke = '#111e26';
+              width = 0.8;
+              opacity = 0.4;
+              dasharray = null;
+              animated = false;
+            }
+
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const d = `M ${from.x} ${from.y} C ${mx} ${from.y}, ${mx} ${to.y}, ${to.x} ${to.y}`;
+            path.setAttribute('d', d);
+            path.setAttribute('stroke', stroke);
+            path.setAttribute('stroke-width', width);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('opacity', opacity);
+            if (dasharray) {
+              path.setAttribute('stroke-dasharray', dasharray);
+              path.style.animation = 'dash-flow 0.6s linear infinite';
+            }
+            if (fromSel && toSel) {
+              path.setAttribute('filter', 'url(#glow)');
+            }
+            svg.appendChild(path);
+          });
+        });
+      }
+    }
+
+    function renderResult() {
+      const pathDiv = document.getElementById('result-path');
+      const completeDiv = document.getElementById('result-complete');
+      pathDiv.innerHTML = '';
+
+      LAYERS.forEach((layer, li) => {
+        if (li > 0) {
+          const arrow = document.createElement('span');
+          arrow.className = 'result-arrow';
+          arrow.textContent = '→';
+          pathDiv.appendChild(arrow);
+        }
+        const item = document.createElement('span');
+        item.className = 'result-item' + (selections[li] !== null ? ' filled' : '');
+        item.textContent = selections[li] !== null
+          ? LAYERS[li].items[selections[li]]
+          : `L${li + 1}: ?`;
+        pathDiv.appendChild(item);
+      });
+
+      if (selections.every(s => s !== null)) {
+        completeDiv.textContent = '▶  選択完了 — プログラムが確定しました';
+      } else {
+        const next = selections.findIndex(s => s === null) + 1;
+        completeDiv.textContent = `→  L${next}: ${LAYERS[Math.min(next - 1, LAYERS.length - 1)].name} を選択してください`;
+      }
+    }
+
+    function resetAll() {
+      selections.fill(null);
+      updateUI();
+    }
+
+    // Build and init
+    build();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      drawLines();
+      renderResult();
+    }));
+    window.addEventListener('resize', drawLines);
+  </script>
+</body>
+</html>
